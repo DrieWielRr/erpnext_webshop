@@ -56,10 +56,10 @@
 
 					{% for attribute, configs in config_list|groupby('attribute') %}
 						<div class="item-subtitle text-muted">
-							<strong>{{ _(attribute) }}</strong>:
+							<strong>{{ _(attribute) | e }}</strong>:
 
 							{% for cfg in configs %}
-								{{ _(cfg.value) }}
+								{{ _(cfg.value) | e }}
 								{% if cfg.price and cfg.price > 0 %}
 									(+€{{ "%.2f"|format(cfg.price|float) }})
 								{% endif %}

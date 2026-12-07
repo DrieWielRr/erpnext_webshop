@@ -9,7 +9,7 @@ import frappe.defaults
 from frappe import _, throw
 from frappe.contacts.doctype.address.address import get_address_display
 from frappe.contacts.doctype.contact.contact import get_contact_name
-from frappe.utils import cint, cstr, flt, get_fullname, add_days, nowdate
+from frappe.utils import cint, cstr, escape_html, flt, get_fullname, add_days, nowdate
 from frappe.utils.nestedset import get_root_of
 from webshop.utils import log
 
@@ -151,24 +151,34 @@ def rebuild_configuration_from_server(configuration, item_name=None):
         attribute_name = c.get("attribute")
         value = c.get("value")
 
-        if not attribute_id or not attribute_name or not value:
+        if not isinstance(attribute_id, str) or not attribute_id or not attribute_name or not value:
             frappe.throw(
                 "Invalid configuration entry"
             )
 
+        attr = frappe.db.get_value(
+            "Item Attribute",
+            attribute_id,
+            ["name", "custom_display_name", "custom_checkbox_free_text"],
+            as_dict=True,
+        )
+        # never trust the name sent by the browser
+        if attr:
+            attribute_name = (attr.custom_display_name or attr.name).strip()
+
         price_map = get_attribute_price_map(attribute_id)
 
-        if value in price_map:
+        if attr and value in price_map:
             server_price = price_map[value]
-        elif cint(frappe.db.get_value("Item Attribute", attribute_id, "custom_checkbox_free_text")):
+        elif attr and cint(attr.custom_checkbox_free_text):
             # Cart templates do not auto-escape, so refuse markup in typed values
             if "<" in value or ">" in value:
                 frappe.throw(_("The characters < and > are not allowed."))
             server_price = 0.0
         else:
             frappe.msgprint(
-                f"Configuration removed because '{attribute_name}: {value}' "
-                f"is no longer available for {item_name or 'this item'}.",
+                f"Configuration removed because '{escape_html(f'{attribute_name}: {value}')}' "
+                f"is no longer available for {escape_html(item_name or 'this item')}.",
                 alert=True
             )
 
@@ -335,6 +345,9 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 		)
 		item_configuration_summary = generate_configuration_summary(item_configuration)
 		
+		# a line added before an attribute was renamed still has the old hash
+		line_hashes = {item_configuration_hash, item_configuration_original_hash}
+
 		log(f"item_configuration={item_configuration}")
 		log(f"item_configuration_hash={item_configuration_hash}")
 		log(f"item_configuration_price={item_configuration_price}")
@@ -356,7 +369,7 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				d for d in quotation.items
 				if not (
 					d.item_code == item_code
-					and d.custom_config_hash == item_configuration_hash
+					and d.custom_config_hash in line_hashes
 				)
 			]
 			log(f"[ITEM_REMOVAL] quotation item qty after removal: {len(quotation_items)}")
@@ -377,7 +390,7 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 			quotation_items = [
 				d for d in quotation.items
 				if d.item_code == item_code
-				and d.custom_config_hash == item_configuration_hash
+				and d.custom_config_hash in line_hashes
 			]        
 			
 			# Not on quantity or note changes, so older cart lines stay editable
@@ -386,6 +399,7 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 
 			# ENFORCE MINIMUM PURCHASE QUANTITY)
 			########################################################################
+			min_qty = 1
 			try:
 				# Fetch the total items based on item_code            
 				total_items = sum(flt(d.qty) for d in quotation_items_all)
@@ -444,7 +458,9 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				log(f"additional_notes={additional_notes}")
 				quotation_items[0].qty = (flt(quotation_items[0].qty) + 1) if is_add_to_cart else flt(qty)
 				quotation_items[0].warehouse = warehouse
+				quotation_items[0].custom_config_hash = item_configuration_hash
 				quotation_items[0].custom_item_configurations = json.dumps(item_configuration)
+				quotation_items[0].custom_item_configurations_summary = item_configuration_summary
 				quotation_items[0].additional_notes = additional_notes
 	else:
 		# Only drop the line with the invalid configuration, keep the rest of the cart

@@ -35,14 +35,24 @@ $.extend(shopping_cart, {
 
 	bind_change_qty: function() {
 		// bind update button
+		// "change" fires when the box loses focus (or on Enter) after editing
 		$(".cart-items").on("change", ".cart-qty", function() {
-			var item_code = $(this).attr("data-item-code");
-			var newVal = $(this).val();
-			const configuration = JSON.parse($(this).closest('tr').attr('data-configuration') || "[]");
+			const input = $(this);
+			const newVal = input.val().trim();
+
+			// an emptied or mistyped box must not remove the item
+			if (newVal === "" || !Number.isFinite(Number(newVal)) || Number(newVal) < 0) {
+				input.val(this.defaultValue);
+				return;
+			}
+
+			const row = input.closest('tr');
+			const configuration = JSON.parse(row.attr('data-configuration') || "[]");
 			shopping_cart.shopping_cart_update({
-				item_code, 
-				qty: newVal, 
-				configuration: JSON.stringify(config)
+				item_code: input.attr("data-item-code"),
+				qty: newVal,
+				configuration: JSON.stringify(configuration),
+				additional_notes: (row.find('.notes textarea').val() || "").trim()
 			});
 		});
 
