@@ -337,6 +337,7 @@
 
 				webshop.webshop.shopping_cart.update_cart({
 					...args,
+					btn: $btn,
 					callback(r) {
 						if (!r.exc) {
 							window.location.href = '/cart';

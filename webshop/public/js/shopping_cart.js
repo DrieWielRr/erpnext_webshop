@@ -215,6 +215,7 @@ $.extend(shopping_cart, {
 			webshop.webshop.shopping_cart.update_cart({
 				item_code,
 				qty: 1,
+				btn: $btn,
 				callback(r) {
 					if (r.exc) return;
 					$btn.addClass('hidden');
