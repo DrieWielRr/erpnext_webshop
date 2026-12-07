@@ -107,6 +107,15 @@ def generate_configuration_hash(configuration):
     ).hexdigest()         
 
 
+def clear_attribute_price_map(doc, method=None, *args):
+    """
+    Item Attribute hook, so changed options and prices apply to the cart at once.
+    after_rename also passes the old and new name.
+    """
+    for name in {doc.name, *[a for a in args if isinstance(a, str)]}:
+        frappe.cache().delete_value(f"attr_price_map:{name}")
+
+
 def get_attribute_price_map(attribute_name):
 
     cache_key = f"attr_price_map:{attribute_name}"

@@ -38,6 +38,11 @@ doctype_js = {
 }
 
 doc_events = {
+    "Item Attribute": {
+        "on_update": "webshop.webshop.shopping_cart.cart.clear_attribute_price_map",
+        "on_trash": "webshop.webshop.shopping_cart.cart.clear_attribute_price_map",
+        "after_rename": "webshop.webshop.shopping_cart.cart.clear_attribute_price_map",
+    },
     "Item": {
         "after_insert": "webshop.webshop.item_media.create_item_folder",
         "on_update": [
