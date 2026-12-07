@@ -294,6 +294,7 @@ def generate_configuration_summary(configuration):
         return ""
 
     grouped = {}
+    custom_attributes = set()
 
     for option in configuration:
         attribute = option.get("attribute")
@@ -306,8 +307,11 @@ def generate_configuration_summary(configuration):
         attribute = _(attribute)
         value = _(value)
 
+        label = value
+
         # not from the list: any extra costs still need to be checked
-        label = f"⚠ {value}" if option.get("custom") else value
+        if option.get("custom"):
+            custom_attributes.add(attribute)
 
         if price:
             label += f" (+€{price:.2f})"
@@ -317,7 +321,8 @@ def generate_configuration_summary(configuration):
     summary = ""
 
     for attribute, values in grouped.items():
-        summary += f"• {attribute}: {', '.join(values)}\n"
+        warning = "⚠ " if attribute in custom_attributes else ""
+        summary += f"• {warning}{attribute}: {', '.join(values)}\n"
 
     return summary.strip()
 
