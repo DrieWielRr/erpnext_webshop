@@ -104,6 +104,33 @@
         border-color: var(--primary, #007bff);
     }
 
+    video.product-carousel-image {
+        cursor: default;
+    }
+
+    .product-carousel-thumb-video {
+        position: relative;
+        overflow: hidden;
+        background: #000;
+    }
+
+    .product-carousel-thumb-video video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .product-carousel-thumb-video span {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 20px;
+        text-shadow: 0 0 4px rgba(0,0,0,.8);
+    }
+
     .image-zoom-view {
         position: fixed;
         inset: 0;
@@ -144,12 +171,21 @@
 
             {% for item in slides %}
 
+            {% if item.is_video %}
+            <video
+                class="product-carousel-image {% if loop.first %}active{% endif %}"
+                src="{{ item.image }}"
+                data-index="{{ loop.index0 }}"
+                controls muted playsinline preload="metadata"
+            ></video>
+            {% else %}
             <img
                 class="product-carousel-image {% if loop.first %}active{% endif %}"
                 src="{{ item.image }}"
-                alt="{{ item.heading }}"
+                alt="{{ item.heading | e }}"
                 data-index="{{ loop.index0 }}"
             >
+            {% endif %}
 
             {% endfor %}
 
@@ -168,12 +204,22 @@
 
                 {% for item in slides %}
 
+                {% if item.is_video %}
+                <div
+                    class="product-carousel-thumb product-carousel-thumb-video {% if loop.first %}active{% endif %}"
+                    data-index="{{ loop.index0 }}"
+                >
+                    <video src="{{ item.image }}#t=0.1" muted playsinline preload="metadata"></video>
+                    <span>&#9654;</span>
+                </div>
+                {% else %}
                 <img
                     class="product-carousel-thumb {% if loop.first %}active{% endif %}"
                     src="{{ item.image }}"
-                    alt="{{ item.heading }}"
+                    alt="{{ item.heading | e }}"
                     data-index="{{ loop.index0 }}"
                 >
+                {% endif %}
 
                 {% endfor %}
 
@@ -192,7 +238,7 @@
     {% else %}
 
         {{ product_image(
-            doc.website_image,
+            doc.website_image or "/assets/webshop/images/no-image.svg",
             alt=doc.website_image_alt or doc.item_name
         ) }}
 
@@ -228,6 +274,9 @@
 			function activate(index) {
 				if (!images[index]) return;
 
+				images.forEach((img, i) => {
+					if (img.tagName === "VIDEO" && i !== index) img.pause();
+				});
 				images.forEach(img => img.classList.remove("active"));
 				thumbs.forEach(img => img.classList.remove("active"));
 
@@ -273,6 +322,9 @@
 				if (images.length <= 1) return;
 
 				autoInterval = setInterval(() => {
+					const shown = images[current];
+					if (shown.tagName === "VIDEO" && !shown.paused) return;
+
 					const nextIndex = getNextIndex();
 					activate(nextIndex);
 				}, 10000); // 10 seconds
@@ -326,6 +378,8 @@
 
 			// Zoom modal when clicking main image
 			images.forEach(image => {
+				if (image.tagName !== "IMG") return;
+
 				image.addEventListener("click", () => {
 					if (!zoomWrapper) return;
 

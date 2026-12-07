@@ -39,6 +39,7 @@ doctype_js = {
 
 doc_events = {
     "Item": {
+        "after_insert": "webshop.webshop.item_media.create_item_folder",
         "on_update": [
             "webshop.webshop.crud_events.item.update_website_item.execute",
             "webshop.webshop.crud_events.item.invalidate_item_variants_cache.execute",
@@ -87,6 +88,11 @@ doc_events = {
         "on_trash": "webshop.webshop.dynamic_menu.dynamic_menu.sync_dynamic_navbar",
         "after_rename": "webshop.webshop.dynamic_menu.dynamic_menu.sync_dynamic_navbar",
     }
+}
+
+scheduler_events = {
+    "daily": ["webshop.webshop.item_media.purge_trash"],
+    "monthly": ["webshop.webshop.item_media.move_orphaned_folders"],
 }
 
 has_website_permission = {

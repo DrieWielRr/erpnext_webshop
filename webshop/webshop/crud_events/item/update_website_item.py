@@ -14,6 +14,7 @@ def execute(doc, method=None):
             "brand",
             "description",
             "disabled",
+            "image",
         ]
         doc_before_save = doc.get_doc_before_save()
 
@@ -21,6 +22,8 @@ def execute(doc, method=None):
             if doc_before_save.get(field) != doc.get(field):
                 if field == "disabled":
                     changed["published"] = not doc.get(field)
+                elif field == "image":
+                    changed["website_image"] = doc.get(field)
                 else:
                     changed[field] = doc.get(field)
 

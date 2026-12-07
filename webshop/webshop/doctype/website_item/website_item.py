@@ -11,10 +11,10 @@ if TYPE_CHECKING:
 import frappe
 from frappe import _
 from frappe.utils import cint, cstr, flt, random_string
-from frappe.website.doctype.website_slideshow.website_slideshow import get_slideshow
 from frappe.website.website_generator import WebsiteGenerator
 
 from webshop.webshop.doctype.item_review.item_review import get_item_reviews
+from webshop.webshop.item_media import get_item_media
 from webshop.webshop.redisearch_utils import (
     delete_item_from_index,
     insert_item_to_index,
@@ -240,8 +240,8 @@ class WebsiteItem(WebsiteGenerator):
 			filters={"parent": self.item_code},
 		)
 
-		if self.slideshow:
-			context.update(get_slideshow(self))
+		# carousel from the item's folder, the template falls back to website_image
+		context.slides = get_item_media(self.item_code, alt=self.web_item_name)
 
 		self.set_metatags(context)
 		self.set_shopping_cart_data(context)
