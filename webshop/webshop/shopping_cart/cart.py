@@ -420,12 +420,16 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				log(f"[MIN_QTY ERROR] Failed to fetch or parse custom_initial_quantity: {str(e)}")
 				min_qty = 1
 				
-			# Force the input qty up to the minimum threshold if it falls below it
-			if total_items <= min_qty and qty < min_qty:
-				log(f"[MIN_QTY CHECK] CRITICAL: User ordered {qty}, but minimum is {min_qty}. Overriding qty.")
-				qty = flt(min_qty)
+			# The minimum is per item: lines with other configurations count too.
+			# Check what the cart would hold after this change, not what it holds now.
+			current_qty = flt(quotation_items[0].qty) if quotation_items else 0
+			other_qty = total_items - current_qty
+
+			if other_qty + qty < min_qty:
+				log(f"[MIN_QTY CHECK] CRITICAL: User ordered {qty} (+{other_qty} on other lines), but minimum is {min_qty}. Overriding qty.")
+				qty = flt(min_qty - other_qty)
 			else:
-				log(f"[MIN_QTY CHECK] Quantity {qty} is valid (Minimum is {min_qty}).")   
+				log(f"[MIN_QTY CHECK] Quantity {qty} (+{other_qty} on other lines) is valid (Minimum is {min_qty}).")
 			########################################################################
 			
 			if not quotation_items:
