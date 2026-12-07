@@ -12,7 +12,7 @@ from frappe.contacts.doctype.address.address import get_address_display
 from frappe.contacts.doctype.contact.contact import get_contact_name
 from frappe.utils import cint, cstr, escape_html, flt, get_fullname, add_days, nowdate
 from frappe.utils.nestedset import get_root_of
-from webshop.utils import log
+from webshop.utils import log, parse_json
 
 from erpnext.accounts.utils import get_account_name
 from webshop.webshop.doctype.webshop_settings.webshop_settings import (
@@ -600,17 +600,6 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 	log(f"Applying cart settings")
 	apply_cart_settings(quotation=quotation)
   
-	if valid_configuration:
-		if not quotation_items:
-			for item in quotation.items:
-				if item.item_code == item_code and item.custom_config_hash == item_configuration_hash:
-					base_rate = item.rate
-					log(f"base_rate={base_rate}")
-					item.rate = base_rate + item_configuration_price
-					log(f"Updated item.rate={item.rate}")
-					item.amount = item.rate * item.qty
-					log(f"Updated item.amount={item.amount}")
-
 	quotation.flags.ignore_permissions = True
 
 	if not empty_card:
@@ -1109,6 +1098,33 @@ def apply_cart_settings(party=None, quotation=None):
 	_apply_shipping_rule(party, quotation, cart_settings)
 
 
+def apply_option_prices(quotation):
+	"""
+	Add the price of the chosen options to every configured line.
+
+	Repricing resets the rates, after which ERPNext drops the surcharge, so it is
+	set again every time, as a margin on the price list rate.
+	"""
+	for item in quotation.get("items"):
+		configuration = parse_json(item.get("custom_item_configurations"))
+		if not configuration or not flt(item.price_list_rate):
+			continue
+
+		# ERPNext replaces margins on lines with a pricing rule
+		if item.get("pricing_rules"):
+			log(f"[OPTION PRICES] not applied, pricing rule on {item.item_code}")
+			continue
+
+		extra = sum(flt(c.get("price")) for c in configuration)
+		item.margin_type = "Amount" if extra else None
+		item.margin_rate_or_amount = extra
+		item.discount_percentage = item.discount_amount = 0
+		item.rate_with_margin = item.rate = flt(
+			item.price_list_rate + extra, item.precision("rate")
+		)
+		log(f"[OPTION PRICES] {item.item_code}: {item.price_list_rate} + {extra} = {item.rate}")
+
+
 def set_price_list_and_rate(quotation, cart_settings):
 	"""set price list based on billing territory"""
 
@@ -1123,6 +1139,7 @@ def set_price_list_and_rate(quotation, cart_settings):
 
 	# refetch values
 	quotation.run_method("set_price_list_and_item_details")
+	apply_option_prices(quotation)
 
 	if hasattr(frappe.local, "cookie_manager"):
 		# set it in cookies for using in product page
