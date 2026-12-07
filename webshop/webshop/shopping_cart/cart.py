@@ -389,24 +389,7 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				)
 			]
 			log(f"[ITEM_REMOVAL] quotation item qty after removal: {len(quotation_items)}")
-
-			# Removing a line may not leave some of the item behind, but less than
-			# the minimum. Removing all of it is fine.
-			min_qty = get_min_qty(item_code)
-			left_qty = sum(flt(d.qty) for d in quotation_items if d.item_code == item_code)
-
-			if len(quotation_items) < len(quotation.items) and 0 < left_qty < min_qty:
-				log(f"[ITEM_REMOVAL] refused, {left_qty} would be left, minimum is {min_qty}")
-				item_name = frappe.get_cached_value("Item", item_code, "item_name") or item_code
-				# no error: the cart is returned unchanged, so the page shows the real quantities
-				frappe.msgprint(
-					_("The minimum quantity for {0} is {1}, counting all its configurations. Add {2} more to another line of this item before removing this one.").format(
-						escape_html(item_name), min_qty, cint(min_qty - left_qty)
-					),
-					title=_("Minimum quantity")
-				)
-				quotation_items = quotation.items
-			elif quotation_items:
+			if quotation_items:
 				quotation.set("items", quotation_items)
 			else:
 				empty_card = True
@@ -416,10 +399,6 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				"Website Item", {"item_code": item_code}, "website_warehouse"
 			)
 			
-			quotation_items_all = [
-				d for d in quotation.items
-				if d.item_code == item_code
-			]
 			quotation_items = [
 				d for d in quotation.items
 				if d.item_code == item_code
@@ -432,20 +411,26 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 
 			# ENFORCE MINIMUM PURCHASE QUANTITY)
 			########################################################################
-			total_items = sum(flt(d.qty) for d in quotation_items_all)
+			# The minimum applies to every line, so to each configuration on its own
 			min_qty = get_min_qty(item_code)
-			log(f"[MIN_QTY CHECK] total_items: {total_items}, minimum: {min_qty}")
 
-			# The minimum is per item: lines with other configurations count too.
-			# Check what the cart would hold after this change, not what it holds now.
-			current_qty = flt(quotation_items[0].qty) if quotation_items else 0
-			other_qty = total_items - current_qty
+			if quotation_items and cint(is_add_to_cart):
+				qty = flt(quotation_items[0].qty) + 1
 
-			if other_qty + qty < min_qty:
-				log(f"[MIN_QTY CHECK] CRITICAL: User ordered {qty} (+{other_qty} on other lines), but minimum is {min_qty}. Overriding qty.")
-				qty = flt(min_qty - other_qty)
+			if qty < min_qty:
+				log(f"[MIN_QTY CHECK] CRITICAL: {qty} is below the minimum of {min_qty}. Overriding qty.")
+				# tell the customer why an existing line did not go lower
+				if quotation_items and not cint(is_add_to_cart):
+					item_name = frappe.get_cached_value("Item", item_code, "item_name") or item_code
+					frappe.msgprint(
+						_("The minimum quantity for {0} with this configuration is {1}.").format(
+							escape_html(item_name), min_qty
+						),
+						title=_("Minimum quantity")
+					)
+				qty = flt(min_qty)
 			else:
-				log(f"[MIN_QTY CHECK] Quantity {qty} (+{other_qty} on other lines) is valid (Minimum is {min_qty}).")
+				log(f"[MIN_QTY CHECK] Quantity {qty} is valid (Minimum is {min_qty}).")
 			########################################################################
 			
 			if not quotation_items:
@@ -476,7 +461,7 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				log(f"qty={qty}")
 				log(f"warehouse={warehouse}")
 				log(f"additional_notes={additional_notes}")
-				quotation_items[0].qty = (flt(quotation_items[0].qty) + 1) if is_add_to_cart else flt(qty)
+				quotation_items[0].qty = flt(qty)
 				quotation_items[0].warehouse = warehouse
 				quotation_items[0].custom_config_hash = item_configuration_hash
 				quotation_items[0].custom_item_configurations = json.dumps(item_configuration)
