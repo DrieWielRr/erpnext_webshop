@@ -267,6 +267,22 @@ def generate_configuration_summary(configuration):
 
 
 
+def get_min_qty(item_code):
+    """
+    Minimum quantity of an item in the cart, 1 if none is set.
+    """
+    try:
+        value = frappe.db.get_value(
+            "Item Price",
+            {"item_code": item_code, "price_list": "Standard Selling"},
+            "custom_initial_quantity"
+        )
+        return int(float(value)) if value is not None else 1
+    except Exception as e:
+        log(f"[MIN_QTY ERROR] Failed to fetch or parse custom_initial_quantity: {str(e)}")
+        return 1
+
+
 def validate_mandatory_attributes(item_code, configuration):
     """
     Throws if an attribute flagged as mandatory has no value.
@@ -373,7 +389,24 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				)
 			]
 			log(f"[ITEM_REMOVAL] quotation item qty after removal: {len(quotation_items)}")
-			if quotation_items:
+
+			# Removing a line may not leave some of the item behind, but less than
+			# the minimum. Removing all of it is fine.
+			min_qty = get_min_qty(item_code)
+			left_qty = sum(flt(d.qty) for d in quotation_items if d.item_code == item_code)
+
+			if len(quotation_items) < len(quotation.items) and 0 < left_qty < min_qty:
+				log(f"[ITEM_REMOVAL] refused, {left_qty} would be left, minimum is {min_qty}")
+				item_name = frappe.get_cached_value("Item", item_code, "item_name") or item_code
+				# no error: the cart is returned unchanged, so the page shows the real quantities
+				frappe.msgprint(
+					_("The minimum quantity for {0} is {1}, counting all its configurations. Add {2} more to another line of this item before removing this one.").format(
+						escape_html(item_name), min_qty, cint(min_qty - left_qty)
+					),
+					title=_("Minimum quantity")
+				)
+				quotation_items = quotation.items
+			elif quotation_items:
 				quotation.set("items", quotation_items)
 			else:
 				empty_card = True
@@ -399,27 +432,10 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 
 			# ENFORCE MINIMUM PURCHASE QUANTITY)
 			########################################################################
-			min_qty = 1
-			try:
-				# Fetch the total items based on item_code            
-				total_items = sum(flt(d.qty) for d in quotation_items_all)
-				log(f"[MIN_QTY CHECK] total_items: {total_items} (Type: {type(total_items).__name__})")
-				
-				# Fetch the threshold from the Item Price record
-				min_qty_record = frappe.db.get_value(
-					"Item Price",
-					{"item_code": item_code, "price_list": "Standard Selling"}, 
-					"custom_initial_quantity"
-				)            
-				log(f"[MIN_QTY CHECK] Database returned: {min_qty_record} (Type: {type(min_qty_record).__name__})")
-				
-				if min_qty_record is not None:
-					min_qty = int(float(min_qty_record)) # Safe cast from float/string to int
-					
-			except Exception as e:
-				log(f"[MIN_QTY ERROR] Failed to fetch or parse custom_initial_quantity: {str(e)}")
-				min_qty = 1
-				
+			total_items = sum(flt(d.qty) for d in quotation_items_all)
+			min_qty = get_min_qty(item_code)
+			log(f"[MIN_QTY CHECK] total_items: {total_items}, minimum: {min_qty}")
+
 			# The minimum is per item: lines with other configurations count too.
 			# Check what the cart would hold after this change, not what it holds now.
 			current_qty = flt(quotation_items[0].qty) if quotation_items else 0
