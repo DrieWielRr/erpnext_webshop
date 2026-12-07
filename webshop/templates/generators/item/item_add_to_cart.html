@@ -140,131 +140,81 @@
 	let initialQty = null;
 	let displayUom = null;
 
-	function UpdatePricing(get_cart_status = true) {
-		// Calculate Extra's
-		log("[UpdatePricing] Calculate Extra's");
+	// configurations of this item that are in the cart
+	let cartConfigurations = [];
+
+	function configurationKey(configuration) {
+		return (configuration || []).map(c => `${c.id}=${c.value}`).join("|");
+	}
+
+	function parseCurrency(str) {
+		if (!str) return 0;
+		// Remove all non-numeric chars except comma and dot, then use a dot as decimal
+		return parseFloat(str.replace(/[^\d,.-]/g, '').replace(',', '.'));
+	}
+
+	function renderPrice() {
+		if (!container) return;
+
+		basePrice = parseCurrency(container.dataset.basePrice);
+		mrpPrice = parseCurrency(container.dataset.mrp);
+		uom = container.dataset.uom;
+		displayUom = uom === "Nos" ? __("_Nos") : uom;
+		currency = container.dataset.currency;
+		initialQty = parseFloat("{{ initial_qty }}") || 1;
+
 		let extra = 0;
 		document.querySelectorAll(".combo").forEach(combo => {
-			const selected = combo._selected;
-			if (!selected) return;
-
-			// MULTI SELECT
-			if (Array.isArray(selected)) {
-				selected.forEach(v => {
-					extra += parseFloat(v.custom_price || 0);
-				});
-				return;
-			}
-
-			// SINGLE SELECT
-			extra += parseFloat(selected.custom_price || 0);
+			[].concat(combo._selected || []).forEach(v => {
+				extra += parseFloat(v.custom_price || 0);
+			});
 		});
 
-		if (get_cart_status) {
-			log("[UpdatePricing] calling frappe");
-			frappe.call({
-				// Fetch Cart Status
-				method: "webshop.webshop.shopping_cart.cart.get_cart_status",
-				args: { item_code: "{{ doc.item_code }}" },
-				callback: function(r) {
-					if (r.message) {
-						function parseCurrency(str) {
-							if (!str) return 0;
-							// Remove all non-numeric chars except comma and dot
-							let cleaned = str.replace(/[^\d,.-]/g, '');
-							// Replace comma with dot for standard JS parseFloat
-							cleaned = cleaned.replace(',', '.');
-							return parseFloat(cleaned);
-						}
-						
-						log("[UpdatePricing] callback", r.message);
-						basePrice = parseFloat(parseCurrency(container.dataset.basePrice));
-						mrpPrice = parseFloat(parseCurrency(container.dataset.mrp));
-						uom = container.dataset.uom;
-						displayUom = uom === "Nos" ? __("_Nos") : uom;
-						currency = container.dataset.currency;
-						
-						// Logic: Multiplier is 1 if in cart, otherwise it is your initial_qty
-						// Note: Ensure initial_qty is available in JS (pass it from Jinja if needed)
-						initialQty = parseFloat("{{ initial_qty }}") || 1;; 
-						multiplier = r.message.in_cart ? 1 : initialQty;	
-						
-						// Calculate Extra based on multiplier
-						extra = extra * multiplier;
-						const newPrice = basePrice * multiplier;
-						log(`[UpdatePricing] Extra options price: ${currency} ${extra} (newPrice: ${newPrice})`);
+		// Adding a configuration that is in the cart adds 1, a new one starts at the minimum
+		const inCart = cartConfigurations.includes(configurationKey(collectConfiguration()));
+		multiplier = inCart ? 1 : initialQty;
 
-						// Locate Elements
-						const priceElement = document.getElementById('lowPrice') || document.getElementById('highPrice');
-						const pricePerUOMElement = document.getElementById('pricePerUOM');
-						const strikedElement = document.querySelector('#lowPrice s') || document.querySelector('#highPrice s');
+		const priceElement = document.getElementById('lowPrice') || document.getElementById('highPrice');
+		const strikedElement = document.querySelector('#lowPrice s') || document.querySelector('#highPrice s');
+		const pricePerUOMElement = document.getElementById('pricePerUOM');
 
-						// Update Main Price
-						priceElement.textContent = `${currency} ${(newPrice + extra).toFixed(2)}`;
+		priceElement.textContent = `${currency} ${((basePrice + extra) * multiplier).toFixed(2)}`;
 
-						if (multiplier > 1) {
-							// Update MRP (Striked Price)
-							if (mrpPrice > 0 && strikedElement) {
-								const newMrp = mrpPrice * multiplier;
-								strikedElement.textContent = `MRP ${currency} ${newMrp.toFixed(2).replace('.', ',')}`;
-							}
-							
-							// Update UOM price
-							pricePerUOMElement.textContent = `(${currency} ${basePrice.toFixed(2)} / ${displayUom} (${ window.__ ? __('minqty'): 'minqty' }: ${initialQty}))`;
-																												
-							log(`[UpdatePricing] UI Updated: Multiplier applied (${multiplier}x)`);
-						} else {
-							// Update MRP (Striked Price)
-							if (mrpPrice > 0 && strikedElement) {
-								strikedElement.textContent = `MRP ${currency} ${mrpPrice.toFixed(2).replace('.', ',')}`;
-							}
-						
-							pricePerUOMElement.textContent = `(${currency} ${basePrice.toFixed(2)} / ${displayUom})`;
-							log(`[UpdatePricing] UI Updated: Multiplier not required, restored standard pricing`);
-						}
-					}
-				}
-			});
-		} else {
-			log("[UpdatePricing] Updating prices only");
-			const priceElement = document.getElementById('lowPrice') || document.getElementById('highPrice');
-
-			// Calculate Extra based on multiplier
-			extra = extra * multiplier;
-			log(`[UpdatePricing] Extra options price: ${currency} ${extra}`);
-
-			if (multiplier > 1) {
-				// Update Main Price
-				const newPrice = basePrice * multiplier;
-				priceElement.textContent = `${currency} ${(newPrice + extra).toFixed(2)}`;
-
-				// Update MRP (Striked Price)
-				if (mrpPrice > 0) {
-					const strikedElement = document.querySelector('#highPrice s');
-					const newMrp = mrpPrice * multiplier;
-					strikedElement.textContent = `MRP ${currency} ${newMrp.toFixed(2).replace('.', ',')}`;
-				}
-				
-				// Update UOM price
-				document.getElementById('pricePerUOM').textContent = `(${currency} ${basePrice.toFixed(2)} / ${displayUom} (${window.__ ? __('minqty') : 'minqty'}: ${initialQty}))`;
-																									
-				log(`[UpdatePricing] UI Updated: Multiplier applied (${multiplier}x)`);
-			} else {
-				// Update Main Price
-				priceElement.textContent = `${currency} ${(basePrice  + extra).toFixed(2)}`;
-
-				// Update MRP (Striked Price)
-				if (mrpPrice > 0) {
-					const strikedElement = document.querySelector('#highPrice s');
-					strikedElement.textContent = `MRP ${currency} ${mrpPrice.toFixed(2).replace('.', ',')}`;
-				}
-			
-				document.getElementById('pricePerUOM').textContent = `(${currency} ${basePrice.toFixed(2)} / ${displayUom})`;
-				log(`[UpdatePricing] UI Updated: Multiplier not required, restored standard pricing`);
-			}
+		if (mrpPrice > 0 && strikedElement) {
+			strikedElement.textContent = `MRP ${currency} ${(mrpPrice * multiplier).toFixed(2).replace('.', ',')}`;
 		}
+
+		const minimum = multiplier > 1 ? ` (${window.__ ? __('minqty') : 'minqty'}: ${initialQty})` : "";
+		pricePerUOMElement.textContent = `(${currency} ${basePrice.toFixed(2)} / ${displayUom}${minimum})`;
 	}
-	
+
+	function UpdatePricing(get_cart_status = true) {
+		if (!get_cart_status) {
+			renderPrice();
+			return;
+		}
+
+		if (frappe.session.user === "Guest") {
+			const guest = webshop.webshop.guest_cart;
+			cartConfigurations = guest && guest.active()
+				? guest.lines_for("{{ doc.item_code }}").map(line => configurationKey(line.configuration))
+				: [];
+			renderPrice();
+			return;
+		}
+
+		frappe.call({
+			method: "webshop.webshop.shopping_cart.cart.get_cart_status",
+			args: { item_code: "{{ doc.item_code }}" },
+			callback: function(r) {
+				if (r.message) {
+					cartConfigurations = (r.message.configurations || []).map(configurationKey);
+					renderPrice();
+				}
+			}
+		});
+	}
+
 	function getMissingMandatory() {
 		return Array.from(document.querySelectorAll('#configurator .combo[data-mandatory="1"]'))
 			.filter(combo => Array.isArray(combo._selected) ? !combo._selected.length : !combo._selected)

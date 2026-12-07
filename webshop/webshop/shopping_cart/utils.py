@@ -41,6 +41,10 @@ def update_website_context(context):
 	cart_enabled = is_cart_enabled()
 	context["shopping_cart_enabled"] = cart_enabled
 
+	from webshop.webshop.shopping_cart.guest_cart import is_guest_cart_enabled
+
+	context["guest_cart_enabled"] = is_guest_cart_enabled()
+
 
 def is_customer():
 	if frappe.session.user and frappe.session.user != "Guest":

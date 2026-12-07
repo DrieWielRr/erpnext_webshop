@@ -12,7 +12,9 @@
 
 {% from "templates/includes/macros.html" import item_name_and_description %}
 
-{% if doc.items %}
+{% if guest_cart %}
+	{% include "templates/includes/cart/guest_cart.html" %}
+{% elif doc.items %}
 <div class="cart-container">
 	<div class="row m-0">
 		<!-- Left section -->

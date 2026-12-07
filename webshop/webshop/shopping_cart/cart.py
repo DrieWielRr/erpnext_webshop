@@ -213,7 +213,8 @@ def get_cart_status(item_code):
 		log("")
 		return {
 			"in_cart": False,
-			"qty": 0
+			"qty": 0,
+			"configurations": []
 		}
 
 	# Use the same helper function you use in update_cart
@@ -230,7 +231,10 @@ def get_cart_status(item_code):
 	log("")
 	return {
         "in_cart": total_qty > 0,
-        "qty": total_qty
+        "qty": total_qty,
+        "configurations": [
+            json.loads(d.custom_item_configurations or "[]") for d in items_in_cart
+        ]
     }
 
 def generate_configuration_summary(configuration):
@@ -281,6 +285,41 @@ def get_min_qty(item_code):
     except Exception as e:
         log(f"[MIN_QTY ERROR] Failed to fetch or parse custom_initial_quantity: {str(e)}")
         return 1
+
+
+def validate_item_options(item_code, configuration):
+    """
+    Options must belong to the item, be chosen once and respect the selection limit.
+    Without this, options (with negative prices) could be stacked by hand.
+    """
+    if not configuration:
+        return
+
+    item = frappe.get_cached_doc("Item", item_code)
+    allowed = {row.attribute for row in item.get("custom_customization_attributes") or [] if row.attribute}
+    chosen = {}
+
+    for c in configuration:
+        attribute_id = c.get("id")
+        if not isinstance(attribute_id, str) or attribute_id not in allowed:
+            frappe.throw(_("A selected option is not available for this item."))
+
+        values = chosen.setdefault(attribute_id, [])
+        if c.get("value") in values:
+            frappe.throw(_("An option was selected more than once."))
+        values.append(c.get("value"))
+
+    for attribute_id, values in chosen.items():
+        attr = frappe.get_cached_doc("Item Attribute", attribute_id)
+        # as in the configurator: 0 or -1 means no limit for multi select
+        limit = cint(attr.get("custom_max_select")) if cint(attr.get("custom_checkbox_multi_select")) else 1
+
+        if limit > 0 and len(values) > limit:
+            frappe.throw(
+                _("Too many options selected for {0}.").format(
+                    _(attr.get("custom_display_name") or attr.name)
+                )
+            )
 
 
 def validate_mandatory_attributes(item_code, configuration):
@@ -407,6 +446,7 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 			
 			# Not on quantity or note changes, so older cart lines stay editable
 			if cint(is_add_to_cart) or not quotation_items:
+				validate_item_options(item_code, item_configuration)
 				validate_mandatory_attributes(item_code, item_configuration)
 
 			# ENFORCE MINIMUM PURCHASE QUANTITY)

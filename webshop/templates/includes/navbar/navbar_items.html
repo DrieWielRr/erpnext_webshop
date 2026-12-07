@@ -1,7 +1,7 @@
 {% extends 'frappe/templates/includes/navbar/navbar_items.html' %}
 
 {% block navbar_right_extension %}
-	<li class="shopping-cart cart-icon hidden">
+	<li class="shopping-cart cart-icon hidden" data-guest-cart="{{ 1 if guest_cart_enabled else 0 }}">
 		<a class="nav-link" href="/cart">
 			<svg class="icon icon-lg">
 				<use href="#icon-assets"></use>

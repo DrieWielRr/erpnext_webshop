@@ -75,6 +75,10 @@ $.extend(shopping_cart, {
 	},
 
 	update_cart: function(opts) {
+		if (webshop.webshop.guest_cart && webshop.webshop.guest_cart.active()) {
+			return webshop.webshop.guest_cart.update(opts);
+		}
+
 		if (frappe.session.user==="Guest") {
 			if (localStorage) {
 				localStorage.setItem("last_visited", window.location.pathname);
@@ -116,7 +120,9 @@ $.extend(shopping_cart, {
 
 		var cart_count = frappe.get_cookie("cart_count");
 		if(frappe.session.user==="Guest") {
-			cart_count = 0;
+			const guest = webshop.webshop.guest_cart;
+			// a string, so that "0" does not remove the badge for good
+			cart_count = guest && guest.active() ? String(guest.count()) : 0;
 		}
 
 		if(cart_count) {
@@ -201,7 +207,8 @@ $.extend(shopping_cart, {
 			const $btn = $(e.currentTarget);
 			$btn.prop('disabled', true);
 
-			if (frappe.session.user==="Guest") {
+			const guest = webshop.webshop.guest_cart;
+			if (frappe.session.user==="Guest" && !(guest && guest.active())) {
 				if (localStorage) {
 					localStorage.setItem("last_visited", window.location.pathname);
 				}

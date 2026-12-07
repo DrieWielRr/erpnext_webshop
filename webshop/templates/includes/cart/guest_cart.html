@@ -1,0 +1,47 @@
+<!-- Cart of a visitor who is not logged in. Rows are filled in by guest_cart.js -->
+<div class="cart-container guest-cart">
+	<div class="row m-0">
+		<div class="col-md-8">
+			<div class="frappe-card p-5 mb-4">
+				<div class="cart-items-header">
+					{{ _('Items') }}
+				</div>
+				<table class="table mt-3 cart-table">
+					<thead>
+						<tr>
+							<th class="item-column">{{ _('Item') }}</th>
+							<th width="20%">{{ _('Quantity') }}</th>
+							{% if guest_show_prices %}
+								<th width="20" class="text-right column-sm-view">{{ _('Subtotal') }}</th>
+							{% endif %}
+							<th width="10%" class="column-sm-view"></th>
+						</tr>
+					</thead>
+					<tbody class="cart-items"></tbody>
+					<tfoot class="cart-tax-items"></tfoot>
+				</table>
+
+				<div class="row mt-2">
+					<div class="col-12 text-right">
+						<a class="btn btn-primary-light font-md" href="/all-products">
+							{{ _('Continue Shopping') }}
+						</a>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="col-md-4">
+			<div class="frappe-card p-5 mb-3">
+				{% if guest_show_prices %}
+					<p class="text-muted">
+						{{ _("Prices may change after you log in, as your cart is checked again.") }}
+					</p>
+				{% endif %}
+				<a class="btn btn-primary btn-block font-md" href="/login?redirect-to=%2Fcart">
+					{{ _("Login") }}
+				</a>
+			</div>
+		</div>
+	</div>
+</div>
