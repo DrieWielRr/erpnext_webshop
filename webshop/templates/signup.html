@@ -1,0 +1,84 @@
+<form class="form-signin form-signup hide" role="form">
+    <div class="page-card-body">
+
+        <div class="form-group">
+            <label class="form-label" for="signup_firstname">
+                {{ _("First Name") }}
+            </label>
+            <input
+				name="firstname"
+                type="text"
+                id="signup_firstname"
+                class="form-control"
+                placeholder="{{ _('Jane') }}"
+                required
+                autofocus
+                autocomplete="given-name"
+            >
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="signup_lastname">
+                {{ _("Last Name") }}
+            </label>
+            <input
+				name="lastname"
+                type="text"
+                id="signup_lastname"
+                class="form-control"
+                placeholder="{{ _('Doe') }}"
+                required
+                autocomplete="family-name"
+            >
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="signup_email">
+                {{ _("Email") }}
+            </label>
+            <input
+				name="email"
+                type="email"
+                id="signup_email"
+                class="form-control"
+                placeholder="{{ _('jane@example.com') }}"
+                required
+                autocomplete="email"
+            >
+        </div>
+
+        <input
+			type="hidden"
+			id="signup_language"
+			name="language"
+			value=""
+		>
+
+    </div>
+
+    <div class="page-card-actions">
+        <button
+            class="btn btn-sm btn-primary btn-block btn-signup"
+            type="submit"
+        >
+            {{ _("Sign up") }}
+        </button>
+
+        <p class="text-center sign-up-message">
+            <a href="#login" class="blue">
+                {{ _("Have an account? Login...") }}
+            </a>
+        </p>
+    </div>
+</form>
+
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const language = document.getElementById("signup_language");
+
+        if (language) {
+            language.value = frappe.boot.lang;
+        }
+    });
+</script>

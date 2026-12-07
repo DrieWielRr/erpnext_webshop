@@ -105,3 +105,5 @@ jinja = {
         "webshop.utils.parse_json"
     ]
 }
+
+signup_form_template = "webshop/templates/signup.html"
