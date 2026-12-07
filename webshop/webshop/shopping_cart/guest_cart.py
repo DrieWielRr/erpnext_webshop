@@ -57,7 +57,9 @@ def parse_lines(lines):
 
 	try:
 		lines = json.loads(lines)
-	except ValueError:
+		# refuses characters that cannot be stored (lone surrogates)
+		json.dumps(lines, ensure_ascii=False).encode("utf-8")
+	except (ValueError, RecursionError):
 		frappe.throw(_("Invalid cart"))
 
 	if not isinstance(lines, list) or len(lines) > MAX_LINES:
@@ -121,6 +123,8 @@ def check_line(raw):
 	if configuration is None:
 		frappe.throw(_("A selected option is no longer available."))
 
+	# again: different spellings may now be the same choice
+	validate_item_options(item_code, configuration)
 	validate_mandatory_attributes(item_code, configuration)
 
 	try:
@@ -131,6 +135,9 @@ def check_line(raw):
 	# also refuses "nan" and "inf"
 	if not 0 < qty <= MAX_QTY:
 		frappe.throw(_("Invalid quantity"))
+
+	if not qty.is_integer():
+		frappe.throw(_("Only whole quantities are allowed."))
 
 	min_qty = get_min_qty(item_code)
 
@@ -244,7 +251,7 @@ def render_cart(accepted, settings):
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=120, seconds=60)
-def check_guest_cart(lines):
+def check_guest_cart(lines=None):
 	"""Check and price a cart kept in the browser. Writes nothing."""
 	ensure_enabled()
 	accepted, rejected = check_lines(parse_lines(lines))
@@ -274,7 +281,7 @@ def check_guest_cart(lines):
 
 
 @frappe.whitelist(methods=["POST"])
-def sync_guest_cart(lines):
+def sync_guest_cart(lines=None):
 	"""Add a browser cart to the cart of the logged-in user."""
 	if frappe.session.user == "Guest":
 		frappe.throw(_("Not permitted"), frappe.PermissionError)

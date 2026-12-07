@@ -3,6 +3,7 @@
 
 import json
 import hashlib
+import unicodedata
 import copy
 import frappe
 import frappe.defaults
@@ -52,7 +53,7 @@ def validate_config(config):
     if not isinstance(config, list):
         frappe.throw("Invalid configuration format (must be list)")
 
-    ALLOWED_KEYS = {"attribute", "value", "price", "id"}
+    ALLOWED_KEYS = {"attribute", "value", "price", "id", "custom"}
 
     for c in config:
 
@@ -130,6 +131,35 @@ def get_attribute_price_map(attribute_name):
 
     return result
 
+def simplify_value(value):
+    """
+    Capitals, spaces, punctuation and accents do not make a different choice.
+    """
+    decomposed = unicodedata.normalize("NFKD", value.casefold())
+    return "".join(char for char in decomposed if char.isalnum())
+
+
+def match_listed_value(value, price_map):
+    """
+    The listed value that typed text stands for (in either language), or None.
+    """
+    if value in price_map:
+        return value
+
+    typed = simplify_value(value)
+    if not typed:
+        return None
+
+    return next(
+        (
+            listed
+            for listed in price_map
+            if typed in (simplify_value(listed), simplify_value(_(listed)))
+        ),
+        None,
+    )
+
+
 def rebuild_configuration_from_server(configuration, item_name=None):
     """
     Server is the source of truth.
@@ -167,14 +197,25 @@ def rebuild_configuration_from_server(configuration, item_name=None):
             attribute_name = (attr.custom_display_name or attr.name).strip()
 
         price_map = get_attribute_price_map(attribute_id)
+        is_custom = False
 
         if attr and value in price_map:
             server_price = price_map[value]
         elif attr and cint(attr.custom_checkbox_free_text):
-            # Cart templates do not auto-escape, so refuse markup in typed values
-            if "<" in value or ">" in value:
-                frappe.throw(_("The characters < and > are not allowed."))
-            server_price = 0.0
+            # one line only, so typed text cannot pose as extra lines in the summary
+            value = " ".join(value.split())
+            listed = match_listed_value(value, price_map)
+
+            if listed:
+                # typed a listed choice: it costs what the list says
+                value = listed
+                server_price = price_map[listed]
+            else:
+                # Cart templates do not auto-escape, so refuse markup in typed values
+                if "<" in value or ">" in value:
+                    frappe.throw(_("The characters < and > are not allowed."))
+                server_price = 0.0
+                is_custom = True
         else:
             frappe.msgprint(
                 f"Configuration removed because '{escape_html(f'{attribute_name}: {value}')}' "
@@ -190,6 +231,8 @@ def rebuild_configuration_from_server(configuration, item_name=None):
             "value": value,
             "price": server_price,
         })
+        if is_custom:
+            updated_configuration[-1]["custom"] = True
 
         total_extra += server_price
 
@@ -254,7 +297,8 @@ def generate_configuration_summary(configuration):
         attribute = _(attribute)
         value = _(value)
 
-        label = value
+        # not from the list: any extra costs still need to be checked
+        label = f"⚠ {value}" if option.get("custom") else value
 
         if price:
             label += f" (+€{price:.2f})"
@@ -285,6 +329,20 @@ def get_min_qty(item_code):
     except Exception as e:
         log(f"[MIN_QTY ERROR] Failed to fetch or parse custom_initial_quantity: {str(e)}")
         return 1
+
+
+def validate_quantity(qty):
+    """
+    Only whole numbers, 0 removes the line.
+    """
+    try:
+        number = float(qty)
+    except (TypeError, ValueError):
+        number = -1
+
+    # also refuses "nan" and "inf"
+    if not (number >= 0 and number.is_integer()):
+        frappe.throw(_("Only whole quantities are allowed."))
 
 
 def validate_item_options(item_code, configuration):
@@ -368,6 +426,8 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 	log(f"with_items={with_items}")
 	log(f"is_add_to_cart={is_add_to_cart}")
 	log(f"configuration={configuration}")
+
+	validate_quantity(qty)
 
 	item_configuration = json.loads(configuration or "[]") 
 	item_configuration = validate_config(item_configuration)

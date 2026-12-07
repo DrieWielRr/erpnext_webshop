@@ -41,7 +41,7 @@ $.extend(shopping_cart, {
 			const newVal = input.val().trim();
 
 			// an emptied or mistyped box must not remove the item
-			if (newVal === "" || !Number.isFinite(Number(newVal)) || Number(newVal) < 0) {
+			if (newVal === "" || !Number.isInteger(Number(newVal)) || Number(newVal) < 0) {
 				input.val(this.defaultValue);
 				return;
 			}
