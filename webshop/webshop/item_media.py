@@ -187,8 +187,8 @@ def migrate_slideshow_images(dry_run=0):
 	"""
 	One-off: copy the images of each Website Item's slideshow into the item folder.
 
-	Originals are left in place. Files are prefixed 01-, 02-, ... to keep the
-	slideshow order. Safe to run again, existing files are not overwritten.
+	Originals are left in place. Files are prefixed 00_, 01_, ... matching the
+	position in the slideshow, so the order is kept. Safe to run again, existing files are not overwritten.
 	"""
 	dry_run = cint(dry_run)
 	public_files = os.path.realpath(frappe.get_site_path("public", "files"))
@@ -208,7 +208,7 @@ def migrate_slideshow_images(dry_run=0):
 
 		rows = frappe.get_doc("Website Slideshow", web_item.slideshow).get("slideshow_items") or []
 
-		for position, row in enumerate(rows, start=1):
+		for position, row in enumerate(rows):
 			url = unquote((row.image or "").split("?")[0])
 			label = f"{web_item.slideshow} #{position} ({row.image})"
 
@@ -226,7 +226,7 @@ def migrate_slideshow_images(dry_run=0):
 				result["skipped"].append(f"{label}: unsupported file type")
 				continue
 
-			target = os.path.join(target_path, f"{position:02d}-{os.path.basename(url)}")
+			target = os.path.join(target_path, f"{position:02d}_{os.path.basename(url)}")
 			if os.path.exists(target):
 				result["already_there"] += 1
 				continue
