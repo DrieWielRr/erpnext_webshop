@@ -265,6 +265,12 @@
 		}
 	}
 	
+	function getMissingMandatory() {
+		return Array.from(document.querySelectorAll('#configurator .combo[data-mandatory="1"]'))
+			.filter(combo => Array.isArray(combo._selected) ? !combo._selected.length : !combo._selected)
+			.map(combo => __(combo.dataset.attribute));
+	}
+
 	function collectConfiguration() {
 		const configuration = [];
 
@@ -306,25 +312,41 @@
 		$('.page_content').on('click', '.btn-add-to-cart', (e) => {
 			const $btn = $(e.currentTarget);
 			$btn.prop('disabled', true);
-			
-			// Send our custom data through the wrapper's args			
-			const args = {
-				item_code: $btn.data('item-code'),
-				qty: 1,
-				configuration: JSON.stringify(collectConfiguration()),
-				is_add_to_cart: 1
-			}
-			console.log("[btn-add-to-cart] send custom data args", args);
-			
-			webshop.webshop.shopping_cart.update_cart({
-				...args,
-				callback(r) {
+
+			// Multi-select free text is stored 150ms after the input loses focus
+			setTimeout(() => {
+				const missing = getMissingMandatory();
+				if (missing.length) {
 					$btn.prop('disabled', false);
-					if (!r.exc) {
-						window.location.href = '/cart';
-					}
+					frappe.msgprint({
+						title: __("Missing information"),
+						message: __("Please fill in the following required fields: {0}", [missing.join(", ")]),
+						indicator: "orange"
+					});
+					return;
 				}
-			});
+
+				// Send our custom data through the wrapper's args
+				const args = {
+					item_code: $btn.data('item-code'),
+					qty: 1,
+					configuration: JSON.stringify(collectConfiguration()),
+					is_add_to_cart: 1
+				}
+				console.log("[btn-add-to-cart] send custom data args", args);
+
+				webshop.webshop.shopping_cart.update_cart({
+					...args,
+					callback(r) {
+						if (!r.exc) {
+							window.location.href = '/cart';
+						}
+					},
+					always() {
+						$btn.prop('disabled', false);
+					}
+				});
+			}, 200);
 		});
 
 		$('.page_content').on('click', '.offer-details', (e) => {

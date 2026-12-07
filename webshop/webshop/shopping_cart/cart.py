@@ -158,7 +158,14 @@ def rebuild_configuration_from_server(configuration, item_name=None):
 
         price_map = get_attribute_price_map(attribute_id)
 
-        if value not in price_map:
+        if value in price_map:
+            server_price = price_map[value]
+        elif cint(frappe.db.get_value("Item Attribute", attribute_id, "custom_checkbox_free_text")):
+            # Cart templates do not auto-escape, so refuse markup in typed values
+            if "<" in value or ">" in value:
+                frappe.throw(_("The characters < and > are not allowed."))
+            server_price = 0.0
+        else:
             frappe.msgprint(
                 f"Configuration removed because '{attribute_name}: {value}' "
                 f"is no longer available for {item_name or 'this item'}.",
@@ -166,8 +173,6 @@ def rebuild_configuration_from_server(configuration, item_name=None):
             )
 
             return None, None
-
-        server_price = price_map[value]
 
         updated_configuration.append({
             "id": attribute_id,
@@ -250,6 +255,29 @@ def generate_configuration_summary(configuration):
     return summary.strip()
 
 
+
+
+def validate_mandatory_attributes(item_code, configuration):
+    """
+    Throws if an attribute flagged as mandatory has no value.
+    """
+    item = frappe.get_cached_doc("Item", item_code)
+    filled = {c.get("id") for c in configuration}
+    missing = []
+
+    for row in item.get("custom_customization_attributes") or []:
+        if not row.attribute or row.attribute in filled:
+            continue
+
+        attr = frappe.get_cached_doc("Item Attribute", row.attribute)
+        if cint(attr.get("custom_checkbox_mandatory")):
+            missing.append(_(attr.get("custom_display_name") or attr.name))
+
+    if missing:
+        frappe.throw(
+            _("Please fill in the following required fields: {0}").format(", ".join(missing)),
+            title=_("Missing information")
+        )
 
 
 # --------------------------------------------------
@@ -352,6 +380,10 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				and d.custom_config_hash == item_configuration_hash
 			]        
 			
+			# Not on quantity or note changes, so older cart lines stay editable
+			if cint(is_add_to_cart) or not quotation_items:
+				validate_mandatory_attributes(item_code, item_configuration)
+
 			# ENFORCE MINIMUM PURCHASE QUANTITY)
 			########################################################################
 			try:
@@ -415,31 +447,20 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
 				quotation_items[0].custom_item_configurations = json.dumps(item_configuration)
 				quotation_items[0].additional_notes = additional_notes
 	else:
-		quotation_items_all = [
-			d for d in quotation.items
-			if d.item_code == item_code
-		]
-		quotation_items = [
+		# Only drop the line with the invalid configuration, keep the rest of the cart
+		stale_items = [
 			d for d in quotation.items
 			if d.item_code == item_code
 			and d.custom_config_hash == item_configuration_original_hash
-		]     
-
-		if quotation_items:
-			quotation.remove(quotation_items[0])
-		frappe.msgprint(
-            f"{item_code} removed from cart because the configuration is no longer valid."
-        )
-
-		quotation_items = [
-			d for d in quotation.items
-			if d.item_code == item_code
-			and d.custom_config_hash != item_configuration_original_hash
 		]
-		if quotation_items:
-			quotation.set("items", quotation_items)
-		else:
-			empty_card = True
+		if not stale_items:
+			frappe.throw(_("This configuration is no longer available. Please reload the page and choose again."))
+
+		quotation.remove(stale_items[0])
+		empty_card = not quotation.items
+		frappe.msgprint(
+			f"{item_code} removed from cart because the configuration is no longer valid."
+		)
 
 	log(f"Applying cart settings")
 	apply_cart_settings(quotation=quotation)
@@ -487,7 +508,7 @@ def update_cart(item_code, qty, additional_notes=None, with_items=False, configu
             )
         }
 	else:
-		return {"name": quotation.name}    
+		return {"name": quotation.name if quotation else None}
 # ----------------------------------------------------------------------------------------------------
 
 

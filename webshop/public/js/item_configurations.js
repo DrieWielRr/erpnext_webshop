@@ -137,6 +137,17 @@ if (!window.ItemConfigurations) {
 				});
 				
 				input.addEventListener("input", () => {
+					// Single-select free text: the typed text is the selection.
+					// Typing an option name (raw or translated) selects that option, with its price.
+					if (allowCustom && !allowMulti) {
+						const typed = input.value.trim();
+						const lower = typed.toLowerCase();
+						const match = attr ? attr.values.find(v =>
+							v.value.toLowerCase() === lower ||
+							(window.__ ? __(v.value, true) : v.value).toLowerCase() === lower
+						) : null;
+						combo._selected = match || (typed ? { value: typed, custom_price: 0 } : null);
+					}
 					updateClearVisibility();
 					renderDropdown(input.value);
 				});

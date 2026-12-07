@@ -48,15 +48,17 @@ $.extend(wishlist, {
 				item_code,
 				qty: 1,
 				cart_dropdown: true,
-				configuration: configuration
+				configuration: configuration,
+				// only leave the wishlist once the item is really in the cart
+				on_success: () => {
+					let success_action = function() {
+						const $card_wrapper = $move_to_cart_btn.closest(".wishlist-card");
+						$card_wrapper.addClass("wish-removed");
+					};
+					let args = { item_code: item_code };
+					this.add_remove_from_wishlist("remove", args, success_action, null, true);
+				}
 			});
-
-			let success_action = function() {
-				const $card_wrapper = $move_to_cart_btn.closest(".wishlist-card");
-				$card_wrapper.addClass("wish-removed");
-			};
-			let args = { item_code: item_code };
-			this.add_remove_from_wishlist("remove", args, success_action, null, true);
 		});
 	},
 

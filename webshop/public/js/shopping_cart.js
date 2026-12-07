@@ -97,10 +97,15 @@ $.extend(shopping_cart, {
 				},
 				btn: opts.btn,
 				callback: function(r) {
-					shopping_cart.unfreeze();
 					shopping_cart.set_cart_count(true);
 					if(opts.callback)
 						opts.callback(r);
+				},
+				// runs on success and on server errors, unlike callback
+				always: function(r) {
+					shopping_cart.unfreeze();
+					if (opts.always)
+						opts.always(r);
 				}
 			});
 		}
@@ -153,7 +158,7 @@ $.extend(shopping_cart, {
 		}
 	},
 
-	shopping_cart_update: function({item_code, qty, cart_dropdown, configuration, additional_notes}) {
+	shopping_cart_update: function({item_code, qty, cart_dropdown, configuration, additional_notes, on_success}) {
 		shopping_cart.update_cart({
 			item_code,
 			qty,
@@ -171,6 +176,7 @@ $.extend(shopping_cart, {
 					if (cart_dropdown != true) {
 						$(".cart-icon").hide();
 					}
+					if (on_success) on_success();
 				}
 			},
 		});
@@ -205,18 +211,22 @@ $.extend(shopping_cart, {
 				return;
 			}
 
-			$btn.addClass('hidden');
-			$btn.closest('.cart-action-container').addClass('d-flex');
-			$btn.parent().find('.go-to-cart').removeClass('hidden');
-			$btn.parent().find('.go-to-cart-grid').removeClass('hidden');
-			$btn.parent().find('.cart-indicator').removeClass('hidden');
-
 			const item_code = $btn.data('item-code');
 			webshop.webshop.shopping_cart.update_cart({
 				item_code,
-				qty: 1
+				qty: 1,
+				callback(r) {
+					if (r.exc) return;
+					$btn.addClass('hidden');
+					$btn.closest('.cart-action-container').addClass('d-flex');
+					$btn.parent().find('.go-to-cart').removeClass('hidden');
+					$btn.parent().find('.go-to-cart-grid').removeClass('hidden');
+					$btn.parent().find('.cart-indicator').removeClass('hidden');
+				},
+				always() {
+					$btn.prop('disabled', false);
+				}
 			});
-
 		});
 	},
 

@@ -29,19 +29,20 @@
 					{% set is_free_text = attr_doc.custom_checkbox_free_text | d(0) | int %}
 					{% set is_multi = attr_doc.custom_checkbox_multi_select | d(0) | int %}
 					{% set max_select = attr_doc.custom_max_select | d(99) | int %}
+					{% set is_mandatory = attr_doc.custom_checkbox_mandatory | d(0) | int %}
 
 					<div class="config-attribute">
 						{# Server-side condition parsing & translation mapping #}
 						{% if is_free_text == 1 %}
-							<label class="config-label">{{ _(attr_name) }} ({{ _('Select or input your wishes') }})</label>
+							<label class="config-label">{{ _(attr_name) }} ({{ _('Select or input your wishes') }}){% if is_mandatory %} <span class="text-danger">*</span>{% endif %}</label>
 						{% elif is_multi == 1 %}
 							{% if max_select == -1 %}
-								<label class="config-label">{{ _(attr_name) }} ({{ _("Select any number of options") }}):</label>
+								<label class="config-label">{{ _(attr_name) }} ({{ _("Select any number of options") }}):{% if is_mandatory %} <span class="text-danger">*</span>{% endif %}</label>
 							{% else %}
-								<label class="config-label">{{ _(attr_name) }} ({{ _('Select up to') }} {{ max_select }} {{ _('options') }}):</label>
+								<label class="config-label">{{ _(attr_name) }} ({{ _('Select up to') }} {{ max_select }} {{ _('options') }}):{% if is_mandatory %} <span class="text-danger">*</span>{% endif %}</label>
 							{% endif %}							
 						{% else %}
-							<label class="config-label">{{ _(attr_name) }}:</label>
+							<label class="config-label">{{ _(attr_name) }}:{% if is_mandatory %} <span class="text-danger">*</span>{% endif %}</label>
 						{% endif %}
 
 						<div class="combo"
@@ -49,7 +50,8 @@
 							 data-attribute="{{ attr_name | escape }}"
 							 data-multi="{{ 1 if is_multi == 1 else 0 }}"
 							 data-max="{{ max_select }}"
-							 data-allow-custom="{{ 1 if is_free_text == 1 else 0 }}">
+							 data-allow-custom="{{ 1 if is_free_text == 1 else 0 }}"
+							 data-mandatory="{{ 1 if is_mandatory else 0 }}">
 							
 							<div class="tag-box" style="display: none;"></div>
 							
