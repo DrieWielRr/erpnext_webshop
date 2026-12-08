@@ -1100,29 +1100,26 @@ def apply_cart_settings(party=None, quotation=None):
 
 def apply_option_prices(quotation):
 	"""
-	Add the price of the chosen options to every configured line.
+	Add the price of the chosen options to the list price of every configured line,
+	so that discounts of pricing rules come off afterwards.
 
-	Repricing resets the rates, after which ERPNext drops the surcharge, so it is
-	set again every time, as a margin on the price list rate.
+	Not stored as a margin: ERPNext removes margins on lines with a pricing rule.
 	"""
 	for item in quotation.get("items"):
 		configuration = parse_json(item.get("custom_item_configurations"))
 		if not configuration or not flt(item.price_list_rate):
 			continue
 
-		# ERPNext replaces margins on lines with a pricing rule
-		if item.get("pricing_rules"):
-			log(f"[OPTION PRICES] not applied, pricing rule on {item.item_code}")
-			continue
-
 		extra = sum(flt(c.get("price")) for c in configuration)
-		item.margin_type = "Amount" if extra else None
-		item.margin_rate_or_amount = extra
-		item.discount_percentage = item.discount_amount = 0
-		item.rate_with_margin = item.rate = flt(
-			item.price_list_rate + extra, item.precision("rate")
+		item.price_list_rate = flt(item.price_list_rate + extra, item.precision("price_list_rate"))
+		item.margin_type = None
+		item.margin_rate_or_amount = 0
+		item.rate_with_margin = item.price_list_rate
+		item.rate = flt(item.price_list_rate - flt(item.discount_amount), item.precision("rate"))
+		log(
+			f"[OPTION PRICES] {item.item_code}: options {extra}, list {item.price_list_rate}, "
+			f"discount {item.discount_amount}, rate {item.rate}"
 		)
-		log(f"[OPTION PRICES] {item.item_code}: {item.price_list_rate} + {extra} = {item.rate}")
 
 
 def set_price_list_and_rate(quotation, cart_settings):
@@ -1136,6 +1133,9 @@ def set_price_list_and_rate(quotation, cart_settings):
 	) = quotation.plc_conversion_rate = quotation.conversion_rate = None
 	for item in quotation.get("items"):
 		item.price_list_rate = item.discount_percentage = item.rate = item.amount = None
+		item.discount_amount = 0
+		# pricing rules are matched on stock_qty, which still holds the old quantity
+		item.stock_qty = flt(item.qty) * flt(item.conversion_factor or 1)
 
 	# refetch values
 	quotation.run_method("set_price_list_and_item_details")
