@@ -32,7 +32,15 @@ def proposed(quotation):
 		item.rate = item.price_list_rate - flt(item.discount_amount)
 
 
-def trial(label, reset_discount):
+def show(stage, qty, d):
+	rules = "".join((d.pricing_rules or "").split())
+	print(
+		f"RESULT qty={qty} {stage:12} stock_qty={d.stock_qty} list={d.price_list_rate} "
+		f"discount={d.discount_amount} discount%={d.discount_percentage} rate={d.rate} amount={d.amount} rules={rules}"
+	)
+
+
+def trial():
 	source = frappe.get_doc("Quotation", SOURCE)
 	party = frappe.get_doc("Customer", source.party_name)
 
@@ -44,7 +52,6 @@ def trial(label, reset_discount):
 
 	doc.set("items", cake_lines[:1])
 	doc.items[0].pricing_rules = None
-	doc.items[0].discount_amount = 0
 	name = None
 
 	for qty in QUANTITIES:
@@ -52,28 +59,24 @@ def trial(label, reset_discount):
 			doc = frappe.get_doc("Quotation", name)
 
 		doc.flags.ignore_permissions = True
-		doc.items[0].qty = qty
-		if reset_discount:
-			doc.items[0].discount_amount = 0
+		line = doc.items[0]
+		line.qty = qty
+		# rules are matched on stock_qty, which is otherwise still the old quantity
+		line.stock_qty = flt(qty) * flt(line.conversion_factor or 1)
+		line.discount_amount = 0
 
 		cart.apply_cart_settings(party, doc)
+		show("before save", qty, doc.items[0])
 		doc.save()
 		name = doc.name
-
-		d = frappe.get_doc("Quotation", name).items[0]
-		rules = "".join((d.pricing_rules or "").split())
-		print(
-			f"RESULT {label:8} qty={qty} list={d.price_list_rate} discount={d.discount_amount} "
-			f"rate={d.rate} amount={d.amount} rules={rules}"
-		)
+		show("saved", qty, frappe.get_doc("Quotation", name).items[0])
 
 
 def run():
 	current = cart.apply_option_prices
 	try:
-		trial("current", reset_discount=False)
 		cart.apply_option_prices = proposed
-		trial("proposed", reset_discount=True)
+		trial()
 	finally:
 		cart.apply_option_prices = current
 		frappe.db.rollback()
