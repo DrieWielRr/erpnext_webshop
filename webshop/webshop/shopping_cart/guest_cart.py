@@ -19,6 +19,7 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, cstr, escape_html, flt, fmt_money
 
+from webshop.webshop.quantity_discount import get_discounts
 from webshop.webshop.shopping_cart.cart import (
 	_get_cart_quotation,
 	generate_configuration_hash,
@@ -241,11 +242,26 @@ def render_cart(accepted, settings):
 		"cart_settings": frappe._dict(enable_checkout=show_prices, show_price_in_quotation=show_prices),
 	}
 
+	total_html = ""
+	if show_prices and rows:
+		total_html = frappe.render_template("templates/includes/cart/cart_items_total.html", context)
+
+		discounts = get_discounts([(row.item_code, row.qty, row.amount) for row in rows])
+		if discounts:
+			total_html += frappe.render_template(
+				"templates/includes/cart/guest_cart_discount.html",
+				{
+					"discounts": [
+						{"title": offer.title, "formatted": fmt_money(amount, currency=currency)}
+						for offer, amount in discounts
+					],
+					"grand_total": fmt_money(total - sum(a for _offer, a in discounts), currency=currency),
+				},
+			)
+
 	return {
 		"items": frappe.render_template("templates/includes/cart/cart_items.html", context),
-		"total": frappe.render_template("templates/includes/cart/cart_items_total.html", context)
-		if show_prices and rows
-		else "",
+		"total": total_html,
 	}
 
 

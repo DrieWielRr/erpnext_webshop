@@ -44,6 +44,15 @@
 			{{ _("UOM") }} : {{ product_info.uom }}
 		{% endif %}
 
+		{% if quantity_discount and cart_settings.show_price and product_info.price %}
+			<div class="mt-2 text-muted">
+				{{ _(quantity_discount.title) | e }}:
+				{% for tier in quantity_discount.tiers %}
+					{{ tier.min_qty }}+ = - {{ frappe.utils.fmt_money(tier.discount_amount, currency=product_info.price.currency) }}{% if not loop.last %} &middot; {% endif %}
+				{% endfor %}
+			</div>
+		{% endif %}
+
 		{% if cart_settings.show_stock_availability %}
 		<div class="mt-2">
 			{% if product_info.get("on_backorder") %}

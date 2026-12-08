@@ -20,7 +20,7 @@
 					{% if d.tax_amount %}
 						<tr>
 							<td class="bill-label">
-								{{ d.description }}
+								{{ _(d.description) }}
 							</td>
 							<td class="bill-content text-right">
 								{{ d.get_formatted("tax_amount") }}

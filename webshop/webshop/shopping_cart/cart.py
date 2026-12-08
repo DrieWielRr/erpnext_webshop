@@ -13,6 +13,7 @@ from frappe.contacts.doctype.contact.contact import get_contact_name
 from frappe.utils import cint, cstr, escape_html, flt, get_fullname, add_days, nowdate
 from frappe.utils.nestedset import get_root_of
 from webshop.utils import log, parse_json
+from webshop.webshop.quantity_discount import apply_quantity_discounts
 
 from erpnext.accounts.utils import get_account_name
 from webshop.webshop.doctype.webshop_settings.webshop_settings import (
@@ -1096,6 +1097,8 @@ def apply_cart_settings(party=None, quotation=None):
 	set_taxes(quotation, cart_settings)
 
 	_apply_shipping_rule(party, quotation, cart_settings)
+
+	apply_quantity_discounts(quotation)
 
 
 def apply_option_prices(quotation):

@@ -15,6 +15,7 @@ from frappe.website.website_generator import WebsiteGenerator
 
 from webshop.webshop.doctype.item_review.item_review import get_item_reviews
 from webshop.webshop.item_media import get_item_media
+from webshop.webshop.quantity_discount import find_offer, get_offers
 from webshop.webshop.redisearch_utils import (
     delete_item_from_index,
     insert_item_to_index,
@@ -242,6 +243,7 @@ class WebsiteItem(WebsiteGenerator):
 
 		# carousel from the item's folder, the template falls back to website_image
 		context.slides = get_item_media(self.item_code, alt=self.web_item_name)
+		context.quantity_discount = find_offer(self.item_code, get_offers())
 
 		self.set_metatags(context)
 		self.set_shopping_cart_data(context)
