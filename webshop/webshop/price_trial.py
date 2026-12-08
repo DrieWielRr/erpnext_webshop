@@ -15,7 +15,8 @@ from webshop.webshop.shopping_cart import cart
 
 SOURCE = "JOJA-QTN-2026-00036"
 CAKE = "2b538927-8527-4608-aa33-4044e74f8d30"
-QUANTITIES = [1, 2, 4]
+QUANTITIES = [1, 2, 3, 4, 6, 1]
+RULES = ["PRLE-0002", "PRLE-0003", "PRLE-0004"]
 
 
 def proposed(quotation):
@@ -72,40 +73,19 @@ def trial():
 		show("saved", qty, frappe.get_doc("Quotation", name).items[0])
 
 
-def spy_on_pricing_rules():
-	"""Print what ERPNext receives from a pricing rule, and what it puts on the line."""
-	from erpnext.controllers.accounts_controller import AccountsController
-
-	original = AccountsController.apply_pricing_rule_on_items
-
-	def spy(self, item, args):
-		keys = [
-			"pricing_rule_for", "price_or_product_discount", "validate_applied_rule",
-			"discount_amount", "discount_percentage", "apply_rule_on_other_items", "has_margin",
-		]
-		print("RESULT   rule data:", {k: args.get(k) for k in keys})
-		result = original(self, item, args)
-		print(f"RESULT   after rule: discount={item.discount_amount} discount%={item.discount_percentage} rate={item.rate}")
-		return result
-
-	AccountsController.apply_pricing_rule_on_items = spy
-	return AccountsController, original
-
-
 def run():
+	"""Trial with 'Mixed Conditions' switched off, inside the rolled back transaction."""
 	current = cart.apply_option_prices
-
-	def traced(quotation):
-		for item in quotation.get("items"):
-			print(f"RESULT   after item details: discount={item.discount_amount} rate={item.rate} rules={''.join((item.pricing_rules or '').split())}")
-		proposed(quotation)
-
-	controller, original = spy_on_pricing_rules()
 	try:
-		cart.apply_option_prices = traced
+		for rule in RULES:
+			frappe.db.set_value("Pricing Rule", rule, "mixed_conditions", 0)
+
+		cart.apply_option_prices = proposed
 		trial()
 	finally:
-		controller.apply_pricing_rule_on_items = original
 		cart.apply_option_prices = current
 		frappe.db.rollback()
+		# a cached copy may hold the temporary setting
+		for rule in RULES:
+			frappe.clear_document_cache("Pricing Rule", rule)
 		print("RESULT rolled back, nothing was saved")
